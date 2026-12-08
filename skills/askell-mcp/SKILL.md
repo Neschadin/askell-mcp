@@ -40,9 +40,9 @@ Responses are JSON text. `hmac_secret` in webhook bodies is redacted in tool out
 
 ## Analysis shortcuts (prefer over raw GET loops)
 
-- `askell_customer_overview` — v1 customer + v1 subscriptions, plus optional `includeV2Contracts: true` to fetch v2 contracts in parallel.
-- `askell_contract_overview` — one v2 contract (including `service_entitlement_policy`, `discount`, `scheduled_changes`) + recent billing runs (`claim`, `refunded_amount`).
-- `askell_billing_run_triage` — billing run state, attempts, `claim` (`pending_external` bank claims), refund amounts, and optional related contract.
+- `askell_customer_overview` — v1 customer + v1 subscriptions, plus optional `includeV2Contracts: true`. That fetches two first pages: `contracts` (`customer_reference`, this customer is the subscriber) and `paidForContracts` (`payer_customer_reference`, contracts they pay for, including their own with no separate payer).
+- `askell_contract_overview` — one v2 contract (including `payer`, `service_entitlement_policy`, `discount`, `scheduled_changes`) + recent billing runs (`claim`, `claim_batch`, `refunded_amount`).
+- `askell_billing_run_triage` — billing run state, attempts, `payer`, issued `claim` or unissued `claim_batch`, refund amounts, and optional related contract. `retry/` on a combined claim is `409` `billing_run_in_combined_claim`.
 - `askell_paginate_all` — walk v1 and v2 paginated list endpoints (pass `page_size` in `query`, e.g. `{ page_size: 100 }`).
 - `askell_list_webhooks` — registered webhook endpoints (`hmac_secret` redacted).
 
@@ -67,5 +67,6 @@ Use `skills/list` and `skills/get` (or your host’s Skills UI) to load them on 
 - Use `askell_call` for POST/PUT/PATCH/DELETE (use `askell_mutate`).
 - Pass query parameters inside `path` (use `query`).
 - Treat `subscriber_page` as a seller-verified login. That is `POST /v2/customer-portal-entries/` (hosted page) or `POST /v2/customer-portal-sessions/` (on-site widget).
-- Treat `202` on `POST /payments/{uuid}/cancel/`, `POST /v2/billing-runs/{id}/cancel-claim/`, or refund endpoints as an error.
+- Treat `202` on `POST /payments/{uuid}/cancel/`, `POST /v2/billing-runs/{id}/cancel-claim/`, or refund endpoints as an error. On a combined claim, that `202` can mean the bank has not answered yet and the run is still `pending_external`.
+- Treat `cancel-claim/` on a combined claim as cancelling every run. It removes this run's share. Dashboard Cancel claim cancels the whole claim.
 - Reuse production API keys on sandbox or vice versa.

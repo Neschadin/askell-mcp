@@ -253,6 +253,64 @@ describe("buildBoundedListPayload", () => {
     expect(parsed.body[0]).not.toHaveProperty("lines");
   });
 
+  test("summary and index compact keep legacy migration fields", () => {
+    const subscriptions = Array.from({ length: 40 }, (_, i) => ({
+      id: i + 1,
+      active: true,
+      customer_reference: `cust_${i}`,
+      billing_managed_by:
+        i === 0 ? "subscription_contract" : "legacy_subscription",
+      migrated_to_contract_id: i === 0 ? 126 : null,
+      migrated_to_contract_item_id: i === 0 ? 199 : null,
+      migration_effective_at: i === 0 ? "2026-01-01T00:00:00Z" : null,
+      token: "subscription-token",
+      billing_logs: [{ note: "x".repeat(800) }],
+    }));
+
+    const summaryRes = buildBoundedListPayload({
+      status: 200,
+      meta: { path: "/subscriptions/" },
+      items: subscriptions,
+      maxBytes: 16_000,
+    });
+    const summaryParsed = JSON.parse(summaryRes.text) as {
+      meta: { compactedMode?: string };
+      body: Array<Record<string, unknown>>;
+    };
+    expect(summaryParsed.meta.compactedMode).toBe("summary");
+    expect(summaryParsed.body[0]).toMatchObject({
+      id: 1,
+      billing_managed_by: "subscription_contract",
+      migrated_to_contract_id: 126,
+      migrated_to_contract_item_id: 199,
+      migration_effective_at: "2026-01-01T00:00:00Z",
+    });
+    expect(summaryParsed.body[0]).not.toHaveProperty("token");
+    expect(summaryParsed.body[0]).not.toHaveProperty("billing_logs");
+
+    const indexRes = buildBoundedListPayload({
+      status: 200,
+      meta: { path: "/subscriptions/" },
+      items: subscriptions,
+      maxBytes: 4_000,
+    });
+    const indexParsed = JSON.parse(indexRes.text) as {
+      meta: { compactedMode?: string };
+      body: Array<Record<string, unknown>>;
+    };
+    expect(indexParsed.meta.compactedMode).toBe("index");
+    expect(indexParsed.body[0]).toMatchObject({
+      id: 1,
+      billing_managed_by: "subscription_contract",
+      migrated_to_contract_id: 126,
+    });
+    expect(indexParsed.body[0]).not.toHaveProperty("token");
+    expect(indexParsed.body[1]).toMatchObject({
+      billing_managed_by: "legacy_subscription",
+    });
+    expect(indexParsed.body[1]).not.toHaveProperty("migrated_to_contract_id");
+  });
+
   test("index compact keeps customer-facing promotion code", () => {
     const items = Array.from({ length: 200 }, (_, i) => ({
       id: `promo_${i}`,
@@ -319,6 +377,75 @@ describe("buildBoundedListPayload", () => {
       status: "unpaid",
       final_due_date: "2026-12-15",
     });
+
+    const combined = Array.from({ length: 30 }, (_, i) => ({
+      id: i + 1,
+      state: "pending_external",
+      total_amount: "2990.00",
+      payer:
+        i === 0
+          ? { id: 9, customer_reference: "employer", email: "a@b.c" }
+          : null,
+      claim:
+        i === 0
+          ? {
+              id: 1,
+              state: "sent_to_bank",
+              status: "unpaid",
+              amount: "8970",
+              combined: true,
+              billing_run_count: 3,
+              run_amount: "2990",
+              notice_fee: "250",
+            }
+          : null,
+      claim_batch:
+        i === 1
+          ? {
+              id: 4,
+              state: "open",
+              billing_date: "2026-12-08",
+              issues_after: "2026-12-08T15:00:00Z",
+              billing_run_count: 2,
+              run_amount: "2990",
+            }
+          : null,
+      lines: [{ description: "x".repeat(800) }],
+    }));
+    const combinedRes = buildBoundedListPayload({
+      status: 200,
+      meta: { path: "/v2/billing-runs/" },
+      items: combined,
+      maxBytes: 14_000,
+    });
+    const combinedParsed = JSON.parse(combinedRes.text) as {
+      meta: { compactedMode?: string };
+      body: Array<{
+        payer?: { id?: number; customer_reference?: string; email?: string };
+        claim?: Record<string, unknown>;
+        claim_batch?: Record<string, unknown>;
+      }>;
+    };
+    expect(combinedParsed.meta.compactedMode).toBe("summary");
+    expect(combinedParsed.body[0]?.payer).toEqual({
+      id: 9,
+      customer_reference: "employer",
+    });
+    expect(combinedParsed.body[0]?.claim).toMatchObject({
+      combined: true,
+      billing_run_count: 3,
+      run_amount: "2990",
+    });
+    expect(combinedParsed.body[0]?.claim).not.toHaveProperty("notice_fee");
+    expect(combinedParsed.body[1]?.claim_batch).toEqual({
+      id: 4,
+      state: "open",
+      billing_date: "2026-12-08",
+      issues_after: "2026-12-08T15:00:00Z",
+      billing_run_count: 2,
+      run_amount: "2990",
+    });
+    expect(combinedParsed.body[1]?.payer).toBeNull();
 
     const templates = Array.from({ length: 120 }, (_, i) => ({
       id: i + 1,

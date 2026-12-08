@@ -215,7 +215,7 @@ export function registerAnalysisTools(
     {
       title: "Customer overview (v1 + optional v2 contracts)",
       description:
-        "Fetch a customer (`GET /customers/{ref}/`) and their v1 subscriptions in one call, plus optional v2 subscription contracts (`includeV2Contracts: true`). Useful for support and billing investigations across legacy, dual, and migrated accounts. Result is an error when the customer fetch fails; subscriptions/contracts are still included. `failures` lists every call that failed.",
+        "Fetch a customer (`GET /customers/{ref}/`) and their v1 subscriptions in one call, plus optional v2 subscription contracts (`includeV2Contracts: true`). With v2, two first pages are fetched (`page_size` 20): `contracts` is `?customer_reference=` (this customer is the subscriber, even when someone else pays) and `paidForContracts` is `?payer_customer_reference=` (contracts they pay for, including their own contracts that have no separate payer — the same id can appear in both). Useful for support and billing investigations across legacy, dual, and migrated accounts. Result is an error when the customer fetch fails; subscriptions/contracts are still included. `failures` lists every call that failed (`paidForContracts` when the payer list fails).",
       inputSchema: z.object({
         customerReference: z
           .string()
@@ -224,7 +224,7 @@ export function registerAnalysisTools(
           .boolean()
           .default(false)
           .describe(
-            "Also fetch V2 subscription contracts for this customer_reference (GET /v2/subscription-contracts/)",
+            "Also fetch V2 contracts this customer subscribes to (`customer_reference`) and contracts they pay for (`payer_customer_reference`). Each list is the first page (page_size 20).",
           ),
       }),
       annotations: READ_ONLY_OPEN_WORLD_ANNOTATIONS,
@@ -234,26 +234,38 @@ export function registerAnalysisTools(
       ctx: ToolContext,
     ): Promise<CallToolResult> => {
       const encodedRef = encodeURIComponent(customerReference);
-      const [customer, subscriptions, contracts] = await Promise.all([
-        safeRequest(client, {
-          method: "GET",
-          path: `/customers/${encodedRef}/`,
-          signal: ctx.mcpReq.signal,
-        }),
-        safeRequest(client, {
-          method: "GET",
-          path: `/customers/${encodedRef}/subscriptions/`,
-          signal: ctx.mcpReq.signal,
-        }),
-        includeV2Contracts
-          ? safeRequest(client, {
-              method: "GET",
-              path: "/v2/subscription-contracts/",
-              query: { customer_reference: customerReference, page_size: 20 },
-              signal: ctx.mcpReq.signal,
-            })
-          : Promise.resolve(undefined),
-      ]);
+      const [customer, subscriptions, contracts, paidForContracts] =
+        await Promise.all([
+          safeRequest(client, {
+            method: "GET",
+            path: `/customers/${encodedRef}/`,
+            signal: ctx.mcpReq.signal,
+          }),
+          safeRequest(client, {
+            method: "GET",
+            path: `/customers/${encodedRef}/subscriptions/`,
+            signal: ctx.mcpReq.signal,
+          }),
+          includeV2Contracts
+            ? safeRequest(client, {
+                method: "GET",
+                path: "/v2/subscription-contracts/",
+                query: { customer_reference: customerReference, page_size: 20 },
+                signal: ctx.mcpReq.signal,
+              })
+            : Promise.resolve(undefined),
+          includeV2Contracts
+            ? safeRequest(client, {
+                method: "GET",
+                path: "/v2/subscription-contracts/",
+                query: {
+                  payer_customer_reference: customerReference,
+                  page_size: 20,
+                },
+                signal: ctx.mcpReq.signal,
+              })
+            : Promise.resolve(undefined),
+        ]);
 
       const calls: Array<[string, SafeResult]> = [
         ["customer", customer],
@@ -262,6 +274,9 @@ export function registerAnalysisTools(
       if (contracts) {
         calls.push(["contracts", contracts]);
       }
+      if (paidForContracts) {
+        calls.push(["paidForContracts", paidForContracts]);
+      }
       const failures = failedCalls(calls);
 
       const payload = {
@@ -269,6 +284,7 @@ export function registerAnalysisTools(
         customer,
         subscriptions,
         ...(contracts ? { contracts } : {}),
+        ...(paidForContracts ? { paidForContracts } : {}),
         ...(failures ? { failures } : {}),
         ...(!customer.ok
           ? {
@@ -289,7 +305,7 @@ export function registerAnalysisTools(
     {
       title: "Subscription contract overview (v2)",
       description:
-        "Fetch a v2 subscription contract and recent billing runs filtered by contract id. The contract payload includes `service_entitlement_policy` (`on_run_created` | `on_run_succeeded`), `discount` (active coupon) when one is applied, `shipping_selection` when shipping was chosen at checkout, `subscriber_page` (customer-facing management URL, read-only; not a seller-verified portal link), `sales_channel` / `sales_channel_id`, `reference`, `scheduled_changes`, `pending_delivery_change` (queued address or shipping change, null if none), `one_off_purchases` (pending only — billed, canceled, and failed are GET /v2/subscription-contracts/{id}/one-off-purchases/), and per-item `scheduled_change` / `pending_interval_change` / `pending_change` (status `awaiting_payment` while a change waits for its charge). Billing runs collected by bank claim (`krafa`) expose `claim` (`transaction_id` is null while `pending_external`). Result is an error when the contract fetch fails. `failures` lists every call that failed.",
+        "Fetch a v2 subscription contract and recent billing runs filtered by contract id. The contract payload includes `payer` (null when the customer pays), `service_entitlement_policy` (`on_run_created` | `on_run_succeeded`), `discount` (active coupon) when one is applied, `shipping_selection` when shipping was chosen at checkout, `subscriber_page` (customer-facing management URL, read-only; not a seller-verified portal link), `sales_channel` / `sales_channel_id`, `reference`, `scheduled_changes`, `pending_delivery_change` (queued address or shipping change, null if none), `one_off_purchases` (pending only — billed, canceled, and failed are GET /v2/subscription-contracts/{id}/one-off-purchases/), and per-item `scheduled_change` / `pending_interval_change` / `pending_change` (status `awaiting_payment` while a change waits for its charge). Billing runs collected by an issued bank claim (`krafa`) expose `claim` (`transaction_id` is null while `pending_external`). A combined claim that is not issued yet has `claim` null and `claim_batch` set; once issued, `claim.combined` is true and `claim.run_amount` is this run's share. `payer` on a run is who it was billed to when the run was created. Result is an error when the contract fetch fails. `failures` lists every call that failed.",
       inputSchema: z.object({
         contractId: z
           .union([z.string().min(1), z.int()])
@@ -355,7 +371,7 @@ export function registerAnalysisTools(
     {
       title: "Billing run triage (v2)",
       description:
-        "Fetch a billing run by id with optional related contract context for failure analysis. Result is an error when the billing run fetch fails. A failed related contract stays in the payload and is listed in `failures`. A `pending_external` run waiting on a bank claim (`krafa`) exposes `claim` (`state: sent_to_bank`, `status: unpaid`; `transaction_id` is null until paid) — manage with `POST /v2/billing-runs/{id}/cancel-claim/` or `change-claim/`. A succeeded run can still be partly refunded: read `refunded_amount` and `refundable_amount` (`refundable_amount` is `0.00` unless state is `succeeded`).",
+        "Fetch a billing run by id with optional related contract context for failure analysis. Result is an error when the billing run fetch fails. A failed related contract stays in the payload and is listed in `failures`. A `pending_external` run waiting on an issued bank claim (`krafa`) exposes `claim` (`state: sent_to_bank`, `status: unpaid`; `transaction_id` is null until paid). A combined claim that is not issued yet has `claim` null and `claim_batch` set (`issues_after`, `run_amount`): `change-claim/` is 409 `claim_batch_open` until `claim` appears, and `retry/` is 409 `billing_run_in_combined_claim` until `cancel-claim/` (that removes this run only; dashboard Cancel claim on a combined claim cancels every run). `payer` is who the run was billed to when it was created. Manage an open claim with `POST /v2/billing-runs/{id}/cancel-claim/` or `change-claim/`. A succeeded run can still be partly refunded: read `refunded_amount` and `refundable_amount` (`refundable_amount` is `0.00` unless state is `succeeded`).",
       inputSchema: z.object({
         billingRunId: z
           .union([z.string().min(1), z.int()])

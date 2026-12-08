@@ -1,6 +1,6 @@
 {
   "name": "askell-mcp",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "mcpName": "io.github.Neschadin/askell-mcp",
   "description": "MCP server for the Askell payment and subscription API (Bun + stdio)",
   "author": "Neschadin Oleksandr",
@@ -54,7 +54,7 @@
     "eval:tools": "bun run scripts/eval-tools.ts",
     "typecheck": "tsc --noEmit",
     "inspect": "bunx @modelcontextprotocol/inspector bun bin/askell-mcp",
-    "sync-specs": "bun run scripts/sync-specs.ts",
+    "specs": "bun run scripts/sync-specs.ts",
     "prepack": "bun test && bun run typecheck",
     "build": "bun build --compile --minify --bytecode --format=esm src/index.ts --outfile dist/askell-mcp",
     "build:linux-x64": "bun build --compile --minify --bytecode --format=esm --target=bun-linux-x64 src/index.ts --outfile dist/askell-mcp-linux-x64",
@@ -64,11 +64,11 @@
     "build:all": "bun run build && bun run build:linux-x64 && bun run build:linux-arm64 && bun run build:darwin-arm64 && bun run build:darwin-x64"
   },
   "devDependencies": {
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.4.5",
     "typescript": "7.0.2"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "zod": "4.6.7"
   }
 }

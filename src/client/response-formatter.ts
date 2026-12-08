@@ -75,6 +75,11 @@ function summarizeListItem(item: unknown): unknown {
     "final_due_date_rule",
     "notice_and_payment_fee",
     "service_entitlement_policy",
+    "combine_claims",
+    "billing_managed_by",
+    "migrated_to_contract_id",
+    "migrated_to_contract_item_id",
+    "migration_effective_at",
   ] as const;
 
   for (const key of scalarKeys) {
@@ -100,6 +105,10 @@ function summarizeListItem(item: unknown): unknown {
     };
   }
 
+  if ("payer" in item) {
+    out.payer = item.payer == null ? null : compactParty(item.payer);
+  }
+
   if (isRecord(item.claim)) {
     out.claim = {
       id: item.claim.id,
@@ -109,10 +118,48 @@ function summarizeListItem(item: unknown): unknown {
       due_date: item.claim.due_date,
       final_due_date: item.claim.final_due_date,
       amount: item.claim.amount,
+      ...("combined" in item.claim ? { combined: item.claim.combined } : {}),
+      ...("billing_run_count" in item.claim
+        ? { billing_run_count: item.claim.billing_run_count }
+        : {}),
+      ...("run_amount" in item.claim
+        ? { run_amount: item.claim.run_amount }
+        : {}),
     };
   }
 
+  if (isRecord(item.claim_batch)) {
+    out.claim_batch = compactClaimBatch(item.claim_batch);
+  }
+
   return Object.keys(out).length > 0 ? out : item;
+}
+
+function compactParty(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+
+  const out: Record<string, unknown> = {};
+  if ("id" in value) out.id = value.id;
+  const reference = value.customer_reference ?? value.reference;
+  if (reference !== undefined) out.customer_reference = reference;
+  return Object.keys(out).length > 0 ? out : value;
+}
+
+function compactClaimBatch(
+  value: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of [
+    "id",
+    "state",
+    "billing_date",
+    "issues_after",
+    "billing_run_count",
+    "run_amount",
+  ] as const) {
+    if (key in value) out[key] = value[key];
+  }
+  return out;
 }
 
 /** Tight projection for analytical list queries (dates, plan name, customer, claim rules/templates). */
@@ -168,6 +215,29 @@ function indexListItem(item: unknown): unknown {
 
   if (typeof item.email === "string") {
     out.email = item.email;
+  }
+
+  if (typeof item.billing_managed_by === "string") {
+    out.billing_managed_by = item.billing_managed_by;
+  }
+  if (
+    typeof item.migrated_to_contract_id === "number" ||
+    typeof item.migrated_to_contract_id === "string"
+  ) {
+    out.migrated_to_contract_id = item.migrated_to_contract_id;
+  }
+
+  if (isRecord(item.payer)) {
+    const payerRef =
+      item.payer.customer_reference ?? item.payer.reference ?? item.payer.id;
+    if (payerRef !== undefined) out.payer_reference = payerRef;
+  }
+
+  if (isRecord(item.claim_batch) && "issues_after" in item.claim_batch) {
+    out.claim_batch_issues_after = item.claim_batch.issues_after;
+  } else if (isRecord(item.claim) && item.claim.combined === true) {
+    out.claim_combined = true;
+    if ("run_amount" in item.claim) out.run_amount = item.claim.run_amount;
   }
 
   return Object.keys(out).length > 0 ? out : summarizeListItem(item);

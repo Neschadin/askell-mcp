@@ -227,7 +227,76 @@ describe("analysis tool errors", () => {
     });
   });
 
-  test("customer overview optionally fetches v2 contracts in parallel", async () => {
+  test("customer overview fetches subscriber and payer contract lists", async () => {
+    const queries: Array<Record<string, unknown> | undefined> = [];
+    const client = {
+      async request(input: AskellRequest) {
+        if (input.path === "/v2/subscription-contracts/") {
+          queries.push(input.query);
+        }
+        const owned = input.query?.customer_reference != null;
+        const body =
+          input.path === "/customers/cust_1/"
+            ? { customer_reference: "cust_1", id: 5 }
+            : input.path === "/customers/cust_1/subscriptions/"
+              ? []
+              : input.path === "/v2/subscription-contracts/"
+                ? {
+                    results: owned
+                      ? [
+                          { id: 99, state: "active" },
+                          { id: 7, state: "active" },
+                        ]
+                      : [
+                          { id: 99, state: "active" },
+                          { id: 100, state: "active" },
+                        ],
+                  }
+                : null;
+        if (body == null) {
+          throw new Error(`unmapped ${input.method} ${input.path}`);
+        }
+        return {
+          text: JSON.stringify({ status: 200, body }),
+          truncated: false,
+          byteLength: 1,
+          ok: true,
+          status: 200,
+        };
+      },
+    } as AskellClient;
+
+    const result = await callTool(client, "askell_customer_overview", {
+      customerReference: "cust_1",
+      includeV2Contracts: true,
+    });
+
+    expect(result.isError).toBe(false);
+    expect(queries).toEqual([
+      { customer_reference: "cust_1", page_size: 20 },
+      { payer_customer_reference: "cust_1", page_size: 20 },
+    ]);
+    expect(result.body.contracts).toEqual({
+      ok: true,
+      data: {
+        results: [
+          { id: 99, state: "active" },
+          { id: 7, state: "active" },
+        ],
+      },
+    });
+    expect(result.body.paidForContracts).toEqual({
+      ok: true,
+      data: {
+        results: [
+          { id: 99, state: "active" },
+          { id: 100, state: "active" },
+        ],
+      },
+    });
+  });
+
+  test("a failed payer contract list stays in failures", async () => {
     const result = await callTool(
       fakeClient({
         "GET /customers/cust_1/": {
@@ -239,8 +308,8 @@ describe("analysis tool errors", () => {
           body: [],
         },
         "GET /v2/subscription-contracts/": {
-          status: 200,
-          body: { results: [{ id: 99, state: "active" }] },
+          status: 500,
+          body: { detail: "boom" },
         },
       }),
       "askell_customer_overview",
@@ -248,9 +317,6 @@ describe("analysis tool errors", () => {
     );
 
     expect(result.isError).toBe(false);
-    expect(result.body.contracts).toEqual({
-      ok: true,
-      data: { results: [{ id: 99, state: "active" }] },
-    });
+    expect(result.body.failures).toEqual(["contracts", "paidForContracts"]);
   });
 });

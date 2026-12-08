@@ -118,6 +118,11 @@ describe("askell_describe_operation payload", () => {
     expect(discount).toHaveProperty("recurring_original_amount");
     expect(discount).toHaveProperty("recurring_discount_amount");
     expect(discount).toHaveProperty("recurring_final_amount");
+    expect(discount).toHaveProperty("after_trial_discount_amount");
+    expect(discount).toHaveProperty("after_trial_final_amount");
+    expect(discount?.after_trial_final_amount?.description).toMatch(
+      /Null when the offer has no trial/,
+    );
     expect(discount?.recurring_original_amount?.description).toMatch(
       /recurring_\* totals of the quote do not include the promotion code discount/i,
     );
@@ -389,6 +394,8 @@ describe("askell_describe_operation payload", () => {
     };
     expect(Object.keys(patch.properties ?? {}).sort()).toEqual([
       "metadata",
+      "payer",
+      "payer_customer_reference",
       "payment_processor_override",
       "reference",
       "sales_channel",
@@ -415,7 +422,7 @@ describe("askell_describe_operation payload", () => {
   });
 
   test("v1 plan get/put/patch, payment cancel, and v2 bank claim operations & responses are registered", () => {
-    expect(operationRegistry.operations.length).toBe(110);
+    expect(operationRegistry.operations.length).toBe(111);
 
     for (const method of ["GET", "PUT", "PATCH"] as const) {
       const op = operationRegistry.getById(`v1:${method}:/plans/{planId}/`);
@@ -490,6 +497,34 @@ describe("askell_describe_operation payload", () => {
     expect(cancelClaim?.responses?.["502"]?.errorCodes).toEqual([
       "claim_bank_refused",
     ]);
+    expect(cancelClaim?.responses?.["409"]?.errorCodes).toEqual([
+      "claim_batch_open",
+      "claim_batch_busy",
+    ]);
+
+    const retryRun = operationRegistry.getById(
+      "v2:POST:/v2/billing-runs/{billingRunId}/retry/",
+    );
+    expect(retryRun?.responses?.["409"]?.errorCodes).toEqual([
+      "billing_run_in_combined_claim",
+    ]);
+
+    expect(
+      operationRegistry.getById(
+        "v2:POST:/v2/subscription-contracts/{contractId}/payer/",
+      ),
+    ).toMatchObject({ method: "POST", apiKeyKind: "secret" });
+
+    const contractList = operationRegistry.getById(
+      "v2:GET:/v2/subscription-contracts/",
+    );
+    expect(
+      contractList?.parameters?.map((parameter) => parameter.name),
+    ).toEqual(expect.arrayContaining(["payer", "payer_customer_reference"]));
+    const runList = operationRegistry.getById("v2:GET:/v2/billing-runs/");
+    expect(runList?.parameters?.map((parameter) => parameter.name)).toEqual(
+      expect.arrayContaining(["payer", "payer_customer_reference"]),
+    );
 
     const changeClaim = operationRegistry.getById(
       "v2:POST:/v2/billing-runs/{billingRunId}/change-claim/",

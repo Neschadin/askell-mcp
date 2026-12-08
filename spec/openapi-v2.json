@@ -596,6 +596,22 @@
           },
           {
             "in": "query",
+            "name": "payer",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The contracts this customer (id) pays for: those with them as `payer`, and their own contracts without a payer."
+          },
+          {
+            "in": "query",
+            "name": "payer_customer_reference",
+            "schema": {
+              "type": "string"
+            },
+            "description": "As `payer`, by the customer's reference."
+          },
+          {
+            "in": "query",
             "name": "reference",
             "schema": {
               "type": "string"
@@ -676,7 +692,7 @@
       "patch": {
         "tags": ["V2 Subscription Contracts"],
         "summary": "Partially update a V2 subscription contract",
-        "description": "Restricted patch endpoint. Only `metadata`, `reference`, `payment_processor_override`, `sales_channel`, `delivery_address`, `accounting_department`, `accounting_cost_center` and `service_entitlement_policy` may be updated. Requires a secret key.",
+        "description": "Restricted patch endpoint. Only `metadata`, `reference`, `payment_processor_override`, `sales_channel`, `delivery_address`, `accounting_department`, `accounting_cost_center`, `service_entitlement_policy` and the payer (`payer` or `payer_customer_reference`, as `POST .../payer/` sets it) may be updated. Requires a secret key.",
         "parameters": [
           {
             "$ref": "#/components/parameters/V2ContractId"
@@ -1089,6 +1105,44 @@
               }
             }
           }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/V2SubscriptionContract"
+          },
+          "400": {
+            "$ref": "#/components/responses/V2ValidationError"
+          },
+          "404": {
+            "$ref": "#/components/responses/V2NotFound"
+          }
+        },
+        "security": [
+          {
+            "Secret-Api-Key": []
+          }
+        ]
+      }
+    },
+    "/v2/subscription-contracts/{contractId}/payer/": {
+      "post": {
+        "tags": ["V2 Subscription Contracts"],
+        "summary": "Set who pays for a V2 subscription contract",
+        "description": "Sets the contract's payer: a customer of the account who pays for the contract in the customer's place, such as an employer paying for an employee's subscription. Send `payer` (customer id) or `payer_customer_reference`, or `{\"payer\": null}` for the customer to pay again. A payer who is the contract's customer is stored as no payer.\n\nBilling runs created from now on are billed to the payer: they charge the payer's payment method (on a contract that collects by bank claim, a claim to the payer's kennitala), their receipts and payment emails go to the payer and accounting invoices are made out to the payer. Billing runs already created keep the payer they were created with. The contract, its service, its delivery and the customer's own subscription page stay the customer's; on that page the customer can change neither the payment method nor anything that changes the price.\n\nOn a contract that collects by bank claim the payer's claim payment method is set up if they have none (the account's oldest active claim rule and template, sent to the payer's reference as a kennitala); a payer whose reference is not a valid kennitala is refused. A canceled or ended contract is refused. Requires a secret key.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/V2ContractId"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/V2SubscriptionContractPayer"
+              }
+            }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -1828,6 +1882,22 @@
             "description": "Filter by customer reference."
           },
           {
+            "in": "query",
+            "name": "payer",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "The runs billed to this customer (id): those with them as `payer`, and the runs of their own contracts from before runs recorded a payer."
+          },
+          {
+            "in": "query",
+            "name": "payer_customer_reference",
+            "schema": {
+              "type": "string"
+            },
+            "description": "As `payer`, by the customer's reference."
+          },
+          {
             "$ref": "#/components/parameters/PageSizeFilter"
           }
         ],
@@ -1875,7 +1945,7 @@
       "post": {
         "tags": ["V2 Billing Runs"],
         "summary": "Retry a V2 billing run",
-        "description": "Schedules a manual retry for a retryable V2 billing run. A reason is required and is recorded in billing-run metadata. Requires a secret key.",
+        "description": "Schedules a manual retry for a retryable V2 billing run. A reason is required and is recorded in billing-run metadata. Requires a secret key.\n\n**409** `billing_run_in_combined_claim`: the run is waiting on a combined bank claim (the claim rule's `combine_claims`) and is not retried; cancel its claim (`cancel-claim/`) first.",
         "parameters": [
           {
             "$ref": "#/components/parameters/V2BillingRunId"
@@ -1900,6 +1970,9 @@
           },
           "404": {
             "$ref": "#/components/responses/V2NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/V2BillingRunInCombinedClaim"
           }
         },
         "security": [
@@ -1954,7 +2027,7 @@
       "post": {
         "tags": ["V2 Billing Runs"],
         "summary": "Cancel the open bank claim of a V2 billing run",
-        "description": "Cancels at the bank the open claim a `pending_external` billing run is waiting on, as \"Fella niður\" does in the dashboard: the run must be `pending_external` and waiting on an open claim, one sent to the bank and unpaid there (its `claim.state` `sent_to_bank` and `claim.status` `unpaid`). That is the run's `claim`: the claim of its latest pending attempt whose claim is open. A newer pending attempt whose claim failed as it was created (`claim.state` `failed`) is passed over; Áskell re-checks such a claim at the bank itself. Requires a secret key (public keys and legacy tokens are rejected). Takes no body.\n\n**200**: the bank cancelled the claim and the run is completed. On an active contract the run fails terminally (`failed_terminal`, the attempt's `fail_code` `claim_cancelled`), with the failure emails, `billing_run.failed` and the account's payment failure policy, as when a seller cancels the claim in the dashboard. On a canceled or ended contract the run is `canceled` instead (`metadata.cancellation.reason` `claim_cancelled_contract_closed`), with no failure emails, no `billing_run.failed` and no payment failure policy. The active-contract outcome sends a `billing_run.failed` webhook and the closed-contract outcome a `billing_run.changed` webhook; both send `payment.changed`. When a newer attempt of the run is still pending on a claim that failed as it was created, the run is not completed: only the cancelled claim's attempt fails, and the run stays `pending_external` until Áskell has re-checked the other claim at the bank.\n\n**202**: the bank cancelled the claim but Áskell has not read it back yet; the run is completed once it has. Wait for the run's `billing_run.failed` webhook (active contract) or `billing_run.changed` webhook (canceled or ended contract), or re-read the run; do not resend the request.\n\n**400**: `{\"error\": ..., \"code\": ...}`, `billing_run_not_pending` (the run is not `pending_external`) or `no_open_claim` (the run is not waiting on an open claim: it was paid or cancelled, or never reached the bank, or the run is charged another way). **502** `claim_bank_refused`: the bank did not cancel the claim (for example because it was paid in the meantime); `error` gives the bank's reason when it gave one, and nothing was changed. **403** `bank_claims_not_enabled`: bank claims are not enabled for the account on this test server; nothing was sent to the bank. Contact Áskell. **503** `bank_connection_unavailable`: the connection to the bank is not available on a test server; try again later.\n\nTwo requests for the same claim at the same time may both reach the bank; the second is answered with 502.",
+        "description": "Cancels at the bank the open claim a `pending_external` billing run is waiting on, as \"Fella niður\" does in the dashboard: the run must be `pending_external` and waiting on an open claim, one sent to the bank and unpaid there (its `claim.state` `sent_to_bank` and `claim.status` `unpaid`). That is the run's `claim`: the claim of its latest pending attempt whose claim is open. A newer pending attempt whose claim failed as it was created (`claim.state` `failed`) is passed over; Áskell re-checks such a claim at the bank itself. Requires a secret key (public keys and legacy tokens are rejected). Takes no body.\n\n**200**: the bank cancelled the claim and the run is completed. On an active contract the run fails terminally (`failed_terminal`, the attempt's `fail_code` `claim_cancelled`), with the failure emails, `billing_run.failed` and the account's payment failure policy, as when a seller cancels the claim in the dashboard. On a canceled or ended contract the run is `canceled` instead (`metadata.cancellation.reason` `claim_cancelled_contract_closed`), with no failure emails, no `billing_run.failed` and no payment failure policy. The active-contract outcome sends a `billing_run.failed` webhook and the closed-contract outcome a `billing_run.changed` webhook; both send `payment.changed`. When a newer attempt of the run is still pending on a claim that failed as it was created, the run is not completed: only the cancelled claim's attempt fails, and the run stays `pending_external` until Áskell has re-checked the other claim at the bank.\n\n**202**: the bank cancelled the claim but Áskell has not read it back yet; the run is completed once it has. Wait for the run's `billing_run.failed` webhook (active contract) or `billing_run.changed` webhook (canceled or ended contract), or re-read the run; do not resend the request.\n\n**400**: `{\"error\": ..., \"code\": ...}`, `billing_run_not_pending` (the run is not `pending_external`) or `no_open_claim` (the run is not waiting on an open claim: it was paid or cancelled, or never reached the bank, or the run is charged another way). **502** `claim_bank_refused`: the bank did not cancel the claim (for example because it was paid in the meantime); `error` gives the bank's reason when it gave one, and nothing was changed. **403** `bank_claims_not_enabled`: bank claims are not enabled for the account on this test server; nothing was sent to the bank. Contact Áskell. **503** `bank_connection_unavailable`: the connection to the bank is not available on a test server; try again later.\n\nTwo requests for the same claim at the same time may both reach the bank; the second is answered with 502.\n\n**Combined claims.** A run whose claim is combined with other runs' (the claim rule's `combine_claims`) leaves it instead, and is completed as above (`claim_cancelled`). While the claim has not been issued yet (the run's `claim_batch`) nothing is sent to the bank. Once it is issued and other runs still share it (`claim.billing_run_count` above 1), the bank is asked to lower the claim by the run's share (`claim.run_amount`); **502** `claim_bank_refused` when it does not, and nothing changes (another run's leave still waiting on the bank stays as it was); **202** when the bank does not answer, or answers 408 or 429: the run stays `pending_external`, still in the claim, and Áskell asks the bank again every ten minutes until it is out (if the claim is paid first, the run succeeds with the others). A claim issued but not sent to the bank yet (`claim.state` `initial`) is left without the bank hearing of it, its amount lowered by the run's share (**200**); while it is on its way to the bank, or Áskell does not know yet whether the bank got it, the leave is recorded (**202**) and completed once Áskell knows. A claim whose send failed (`claim.state` `failed`) is checked at the bank right away, the leave recorded first: when the bank has no such claim and an hour or more has passed since it was created, the run leaves it without the bank hearing of it (**200**) and can then be retried; when the bank has it, it is lowered as above; when the bank does not answer, or the claim is younger than an hour, **202**, and the leave is completed once Áskell knows. The last run in a combined claim cancels it, as a claim of its own is cancelled (one not sent yet is cancelled in Áskell and never sent). **409** `claim_batch_busy`: the claim is being issued or sent, another run is leaving the same claim, or the claim is being read from the bank; try again in a minute. After a **202**, wait for the run's webhook or re-read it; do not resend the request.",
         "parameters": [
           {
             "$ref": "#/components/parameters/V2BillingRunId"
@@ -1976,6 +2049,9 @@
           "404": {
             "$ref": "#/components/responses/V2NotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/V2BillingRunClaimConflict"
+          },
           "502": {
             "$ref": "#/components/responses/V2BillingRunClaimBankRefused"
           },
@@ -1994,7 +2070,7 @@
       "post": {
         "tags": ["V2 Billing Runs"],
         "summary": "Change the final due date of a V2 billing run's open bank claim",
-        "description": "Moves the final due date (eindagi) of the open claim a `pending_external` billing run is waiting on, at the bank, as the dashboard does. The run must be `pending_external` and its claim open, as for `cancel-claim/`. Requires a secret key (public keys and legacy tokens are rejected).\n\n**200**: the bank accepted the change; the run's `claim.final_due_date` is the new date.\n\n**400**: `{\"error\": ..., \"code\": ...}`, `billing_run_not_pending`, `no_open_claim` or `invalid_final_due_date` (missing, not `YYYY-MM-DD`, in the past, or after the claim's cancellation date). **502** `claim_bank_refused`: the bank did not change the date; the claim keeps its date. **403** `bank_claims_not_enabled`: bank claims are not enabled for the account on this test server; nothing was sent to the bank. Contact Áskell. **503** `bank_connection_unavailable`: the connection to the bank is not available on a test server; try again later.",
+        "description": "Moves the final due date (eindagi) of the open claim a `pending_external` billing run is waiting on, at the bank, as the dashboard does. The run must be `pending_external` and its claim open, as for `cancel-claim/`. Requires a secret key (public keys and legacy tokens are rejected).\n\n**200**: the bank accepted the change; the run's `claim.final_due_date` is the new date.\n\n**400**: `{\"error\": ..., \"code\": ...}`, `billing_run_not_pending`, `no_open_claim` or `invalid_final_due_date` (missing, not `YYYY-MM-DD`, in the past, or after the claim's cancellation date). **502** `claim_bank_refused`: the bank did not change the date; the claim keeps its date. **403** `bank_claims_not_enabled`: bank claims are not enabled for the account on this test server; nothing was sent to the bank. Contact Áskell. **503** `bank_connection_unavailable`: the connection to the bank is not available on a test server; try again later.\n\n**Combined claims.** A combined claim (`claim.combined`) is one claim at the bank, so its new final due date applies to every billing run it collects. **409** `claim_batch_open`: the run's claim is combined with others and has not been issued yet (the run's `claim_batch`); change it once it is.",
         "parameters": [
           {
             "$ref": "#/components/parameters/V2BillingRunId"
@@ -2022,6 +2098,9 @@
           },
           "404": {
             "$ref": "#/components/responses/V2NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/V2BillingRunClaimConflict"
           },
           "502": {
             "$ref": "#/components/responses/V2BillingRunClaimBankRefused"
@@ -3321,6 +3400,16 @@
               "customer_reference": {
                 "type": "string"
               },
+              "payer": {
+                "type": "integer",
+                "nullable": true,
+                "description": "Id of a customer of the account who pays for the contract in the customer's place (see `POST /v2/subscription-contracts/{contractId}/payer/`). Optional; leave it out or send `null` for the customer to pay. Give at most one of `payer` and `payer_customer_reference`."
+              },
+              "payer_customer_reference": {
+                "type": "string",
+                "nullable": true,
+                "description": "The payer by customer reference, in place of `payer`."
+              },
               "state": {
                 "type": "string",
                 "enum": ["inactive", "active", "paused", "canceled"],
@@ -3403,6 +3492,31 @@
             "type": "string",
             "enum": ["on_run_created", "on_run_succeeded"],
             "description": "When the contract's items get access to a billing period: `on_run_created` when the period's billing run is created, `on_run_succeeded` once it is paid. Applies to billing runs created from now on; a run already open keeps the policy it was created under, and nothing already granted is recalculated."
+          },
+          "payer": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Id of the customer who pays for the contract, as `POST .../payer/` sets it; `null` for the customer to pay."
+          },
+          "payer_customer_reference": {
+            "type": "string",
+            "nullable": true,
+            "description": "The payer by customer reference, in place of `payer`."
+          }
+        }
+      },
+      "V2SubscriptionContractPayer": {
+        "type": "object",
+        "properties": {
+          "payer": {
+            "type": "integer",
+            "nullable": true,
+            "description": "Id of a customer of the account who pays for the contract. `null` for the customer to pay."
+          },
+          "payer_customer_reference": {
+            "type": "string",
+            "nullable": true,
+            "description": "The payer by customer reference, in place of `payer`. Give at most one of the two."
           }
         }
       },
@@ -5636,6 +5750,18 @@
                 "type": "string",
                 "format": "decimal",
                 "description": "What a renewal bills with the coupon's discount applied. Only meaningful while the coupon is still active (see duration and duration_in_months)."
+              },
+              "after_trial_discount_amount": {
+                "type": "string",
+                "format": "decimal",
+                "nullable": true,
+                "description": "The coupon's discount on the first charge after the offer's free trial. Equals recurring_discount_amount while the code still applies then, and 0 when it does not: a once code used on today's charge (one-time items billed behind the trial), or a repeating code that ends on or before the trial end. Null when the offer has no trial."
+              },
+              "after_trial_final_amount": {
+                "type": "string",
+                "format": "decimal",
+                "nullable": true,
+                "description": "What the first charge after the offer's free trial bills for the recurring lines: recurring_final_amount while the code still applies then, recurring_original_amount when it does not. Null when the offer has no trial."
               }
             }
           },
@@ -6099,6 +6225,21 @@
             "nullable": true,
             "description": "When the bank recorded the payment. This is the bank's time, not when Áskell settled the transaction. `null` until the claim is paid."
           },
+          "combined": {
+            "type": "boolean",
+            "description": "Whether the claim is combined: one claim, with one notice fee, collecting several billing runs to the same payor (the claim rule's `combine_claims`). `amount` is then the sum of the runs' shares (`run_amount`)."
+          },
+          "billing_run_count": {
+            "type": "integer",
+            "example": 1,
+            "description": "How many billing runs the claim collects: 1 unless it is combined. A run that left a combined claim (`cancel-claim/`, or an immediate cancel of its contract) is not counted."
+          },
+          "run_amount": {
+            "type": "string",
+            "format": "decimal",
+            "example": "2990",
+            "description": "The share of `amount` that belongs to the billing run (or payment) the claim is shown on, in ISK, without the notice fee: all of `amount` unless the claim is combined."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -6148,6 +6289,10 @@
               "DefaultInterestAmountAndDefaultCharge"
             ],
             "description": "Whether default interest, or default interest and a default charge, is added to a claim paid after its final due date."
+          },
+          "combine_claims": {
+            "type": "boolean",
+            "description": "Whether the claims of billing runs executed on the same day, to the same payor under this rule and the same claim template, are combined into one claim with one notice fee. Set by Áskell on request. See `claim_batch` on billing runs."
           }
         }
       },
@@ -6171,6 +6316,40 @@
           "company_id": {
             "type": "string",
             "description": "The claimant's kennitala."
+          }
+        }
+      },
+      "V2ClaimBatch": {
+        "type": "object",
+        "description": "The combined claim a billing run waits for before it is issued (the claim rule's `combine_claims`). The runs executed on one day to the same payor, under the same claim rule and template, are issued as one claim an hour after the last of them was executed, or the day after, whichever comes first. Read-only.",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["open"],
+            "description": "`open`: the claim has not been issued yet and more runs may join it. Once it is issued the run's `claim` shows the claim and `claim_batch` is `null`."
+          },
+          "billing_date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the runs in it were executed."
+          },
+          "issues_after": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the claim is issued at the earliest: an hour after the last run joined, or the start of the day after `billing_date`, whichever comes first. Áskell issues due claims every ten minutes, and a run joining later moves this on."
+          },
+          "billing_run_count": {
+            "type": "integer",
+            "description": "How many billing runs are waiting in it."
+          },
+          "run_amount": {
+            "type": "string",
+            "format": "decimal",
+            "example": "2990",
+            "description": "The billing run's share of the claim, in ISK, without the notice fee."
           }
         }
       },
@@ -6208,7 +6387,16 @@
               }
             ],
             "nullable": true,
-            "description": "The bank claim the attempt's transaction is collected by. `null` when the attempt has no transaction or it is not collected by a claim."
+            "description": "The bank claim the attempt's transaction is collected by. `null` when the attempt has no transaction or it is not collected by a claim, and while its claim waits to be combined with others (see `claim_batch`)."
+          },
+          "claim_batch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V2ClaimBatch"
+              }
+            ],
+            "nullable": true,
+            "description": "While the attempt's claim is combined with other runs' (the claim rule's `combine_claims`) and has not been issued yet: when it will be. `claim` is `null` until then. `null` otherwise."
           },
           "fail_code": {
             "type": "string",
@@ -6361,6 +6549,14 @@
             "type": "string",
             "nullable": true
           },
+          "payer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V2SubscriptionContractCustomer"
+              }
+            ],
+            "description": "Who the run is billed to: the contract's payer when the run was created, else the contract's customer. A later payer change on the contract does not change it."
+          },
           "period_start_at": {
             "type": "string",
             "format": "date-time"
@@ -6422,7 +6618,16 @@
               }
             ],
             "nullable": true,
-            "description": "For a `pending_external` run waiting on an open bank claim, that claim: the claim of its latest pending attempt whose claim is open, which a newer attempt whose claim failed as it was created (`claim.state` `failed`) does not hide. The run's `transaction_id` is `null` until the claim is paid. Otherwise the bank claim of the latest attempt that has one; `null` when no attempt is collected by a claim. The claim actions (`cancel-claim/`, `change-claim/`) act on the open claim shown here."
+            "description": "For a `pending_external` run waiting on an open bank claim, that claim: the claim of its latest pending attempt whose claim is open, which a newer attempt whose claim failed as it was created (`claim.state` `failed`) does not hide. The run's `transaction_id` is `null` until the claim is paid. Otherwise the bank claim of the latest attempt that has one; `null` when no attempt is collected by a claim. The claim actions (`cancel-claim/`, `change-claim/`) act on the open claim shown here. A combined claim (`claim.combined`) collects this run with others to the same payor: `claim.run_amount` is this run's share of it."
+          },
+          "claim_batch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V2ClaimBatch"
+              }
+            ],
+            "nullable": true,
+            "description": "For a `pending_external` run whose claim is combined with other runs' (the claim rule's `combine_claims`) and has not been issued yet: when it will be. Its `claim` is `null` until then. `null` otherwise."
           },
           "refunded_amount": {
             "type": "string",
@@ -6951,6 +7156,15 @@
           },
           "customer_reference": {
             "type": "string"
+          },
+          "payer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/V2SubscriptionContractCustomer"
+              }
+            ],
+            "nullable": true,
+            "description": "Who pays for the contract when it is not the customer, in the shape of `customer`; `null` when the customer pays. Billing runs created from now on are billed to the payer."
           },
           "reference": {
             "type": "string",
@@ -8594,6 +8808,44 @@
                 "code": {
                   "type": "string",
                   "enum": ["bank_claims_not_enabled"]
+                }
+              }
+            }
+          }
+        }
+      },
+      "V2BillingRunClaimConflict": {
+        "description": "The run's claim is combined with other runs' (the claim rule's `combine_claims`) and cannot be acted on now; nothing was changed. `code` is `claim_batch_open` (`change-claim/`: the claim has not been issued yet; try again once the run's `claim` shows it) or `claim_batch_busy` (`cancel-claim/`: the claim is being issued or sent, another run is leaving the same claim, or the claim is being read from the bank; try again in a minute).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string",
+                  "enum": ["claim_batch_open", "claim_batch_busy"]
+                }
+              }
+            }
+          }
+        }
+      },
+      "V2BillingRunInCombinedClaim": {
+        "description": "The run is waiting on a combined bank claim (the claim rule's `combine_claims`), issued or not, and is not retried: a retry would claim the payer twice for the period. Cancel the run's claim (`cancel-claim/`) first.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string",
+                  "enum": ["billing_run_in_combined_claim"]
                 }
               }
             }

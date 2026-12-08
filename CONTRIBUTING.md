@@ -54,7 +54,7 @@ bun run inspect          # MCP Inspector
 ## Sync OpenAPI specs
 
 ```bash
-bun run sync-specs
+bun run specs
 ```
 
 Fetches Askell swagger, then **v1 is overlaid** (`src/openapi/patch-v1.ts`: drop inbound `Webhook calls` dummy path, split Customer read vs create, fill missing 201/200 bodies) before writing `spec/openapi-v*.json`.

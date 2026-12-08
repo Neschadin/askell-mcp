@@ -89,5 +89,17 @@ describe("webhook-events resource", () => {
     expect(WEBHOOK_EVENTS_DOC).toContain("claim_cancelled_contract_closed");
     expect(WEBHOOK_EVENTS_DOC).toContain("POST /payments/{uuid}/cancel/");
     expect(WEBHOOK_EVENTS_DOC).toContain("service_entitlement_policy");
+    expect(WEBHOOK_EVENTS_DOC).toContain("`payer`");
+    expect(WEBHOOK_EVENTS_DOC).toContain("claim_batch");
+    expect(WEBHOOK_EVENTS_DOC).toContain("payer_reference");
+    expect(WEBHOOK_EVENTS_DOC).toContain("claim.run_amount");
+    expect(WEBHOOK_EVENTS_DOC).toContain(
+      "subscription_contract_one_off_purchase.created",
+    );
+    expect(WEBHOOK_EVENTS_DOC).toContain("price_not_offered");
+    expect(WEBHOOK_EVENTS_DOC).toContain("claim_batch_busy");
+    expect(WEBHOOK_EVENTS_DOC).toContain("migrated_to_contract_item_id");
+    expect(WEBHOOK_EVENTS_DOC).toContain("contract_version");
+    expect(WEBHOOK_EVENTS_DOC).toContain("source_contract_change_id");
   });
 });

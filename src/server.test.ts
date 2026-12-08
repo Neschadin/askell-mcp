@@ -171,6 +171,7 @@ describe("buildServerInstructions", () => {
     );
     expect(text).toContain("quote.recurring_* include combo, not the coupon");
     expect(text).toContain("discount.recurring_final_amount");
+    expect(text).toContain("discount.after_trial_final_amount");
     expect(text).toContain("allowed_origin");
     expect(text).toContain("Rejected on /v2/checkout-sessions/");
     expect(text).toContain("initial_billing_run_id");
@@ -231,6 +232,11 @@ describe("buildServerInstructions", () => {
     expect(text).toContain("refund_pending");
     expect(text).toContain("partial_refund_not_supported");
     expect(text).toContain("Teya RPG only the whole amount");
+    expect(text).toContain("execute_billing");
+    expect(text).toContain("migrated_to_contract_item_id");
+    expect(text).toContain("invalid_subscription_reference");
+    expect(text).toContain("/v2/checkout-sessions/{token}/public/");
+    expect(text).toContain("CVV 500");
     expect(text).toContain(
       "POST /payments/{uuid}/refund/ is one-off Payments only",
     );
@@ -269,6 +275,13 @@ describe("buildServerInstructions", () => {
     expect(text).toContain("cancel-claim/");
     expect(text).toContain("change-claim/");
     expect(text).toContain("claim_cancelled_contract_closed");
+    expect(text).toContain("invalid_claim_payor");
+    expect(text).toContain("billing_run_in_combined_claim");
+    expect(text).toContain("claim_batch_open");
+    expect(text).toContain("claim_batch_busy");
+    expect(text).toContain("claim.run_amount");
+    expect(text).toContain("subscription_contract_one_off_purchase.*");
+    expect(text).toContain("payer_customer_reference");
     expect(text).toContain("POST /payments/{uuid}/cancel/");
     expect(text).toContain("claim_cancel_refused");
     expect(text).toContain("/plans/{planId}/");

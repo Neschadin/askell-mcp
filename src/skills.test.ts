@@ -85,6 +85,14 @@ describe("published skills", () => {
 
     expect(markdown).toContain("GET /v2/claim-rules/");
     expect(markdown).toContain("cancel-claim/");
+    expect(markdown).toContain("billing_run_in_combined_claim");
+    expect(markdown).toContain("after_trial_final_amount");
+    expect(markdown).toContain("invalid_claim_payor");
+    expect(markdown).toContain("subscription_contract_one_off_purchase.*");
+    expect(markdown).toContain("execute_billing");
+    expect(markdown).toContain("migrated_to_contract_item_id");
+    expect(markdown).toContain("promotion_terms_changed");
+    expect(markdown).toContain("invalid_subscription_reference");
     expect(markdown).toContain("service_entitlement_policy");
     expect(markdown).toContain("POST /payments/{uuid}/cancel/");
   });
