@@ -233,7 +233,7 @@ const SOLVERS: Solver[] = [
     },
   },
   {
-    match: /filtering by customer/i,
+    match: /filter the list by a customer/i,
     solve: async (session) => {
       const result = await callTool(session, "askell_describe_operation", {
         operationId: "v2:GET:/v2/subscription-contracts/",
@@ -250,7 +250,7 @@ const SOLVERS: Solver[] = [
             parameter.in === "query" &&
             parameter.name &&
             !PAGINATION_PARAMS.has(parameter.name) &&
-            /customer/i.test(parameter.name),
+            /customer|payer/i.test(parameter.name),
         )
         .map((parameter) => parameter.name!);
       return names.join(", ");

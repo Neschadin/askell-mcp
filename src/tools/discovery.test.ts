@@ -507,7 +507,16 @@ describe("askell_describe_operation payload", () => {
     );
     expect(retryRun?.responses?.["409"]?.errorCodes).toEqual([
       "billing_run_in_combined_claim",
+      "fallback_claim_open",
+      "fallback_claim_paid",
     ]);
+    expect(retryRun?.responses?.["409"]?.description).toContain(
+      "fallback_claim_open",
+    );
+    expect(retryRun?.responses?.["409"]?.description).toContain(
+      "fallback_claim_paid",
+    );
+    expect(retryRun?.description).not.toContain("fallback_claim_open");
 
     expect(
       operationRegistry.getById(

@@ -1,11 +1,11 @@
 ---
 name: mcp-tool-design
-description: Design MCP tools for LLM agents — API coverage vs workflows, naming, pagination, error messages, tool annotations — and validate with evaluation suites. Pairs with typescript-mcp-server-generator for implementation code.
+description: Design MCP tools for LLM agents — API coverage vs workflows, naming, pagination, error messages, tool annotations — and validate with evaluation suites. SDK docs are mcp-docs; skills wiring is mcp-typescript-sdk-skills. Do not scaffold a new server in this repo.
 ---
 
 # MCP Tool Design & Evaluation
 
-Design MCP tools that LLMs can discover, compose, and use reliably. For project scaffolding, SDK v2 patterns, and transport setup, use the `typescript-mcp-server-generator` skill.
+Design MCP tools that LLMs can discover, compose, and use reliably. For SDK APIs read `mcp-docs` and fetch the live page. For skills wiring use `mcp-typescript-sdk-skills`. This repo is already the server — do not scaffold another one.
 
 ## When to Use
 
@@ -90,4 +90,12 @@ Each question must be:
 
 ### Running Evaluations
 
-Use `scripts/evaluation.py` and `scripts/connections.py` (see `scripts/requirements.txt`). Example XML: `scripts/example_evaluation.xml`.
+In this repo the runner is deterministic and does not call an LLM:
+
+```bash
+bun run eval:tools
+```
+
+It drives `evaluation.xml` over stdio (`askell_list_operations`, `askell_describe_operation`, `askell_call`, `askell_paginate_all`, resources) and string-compares answers. Q9–Q10 hit the live account.
+
+Do not run `scripts/evaluation.py`. That harness imports the pre-2.x Python `mcp` client and defaults to a retired Claude model, and it only exposes tools, so the model never sees `resources/read`.

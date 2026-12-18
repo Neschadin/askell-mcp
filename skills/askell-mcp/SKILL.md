@@ -42,7 +42,7 @@ Responses are JSON text. `hmac_secret` in webhook bodies is redacted in tool out
 
 - `askell_customer_overview` — v1 customer + v1 subscriptions, plus optional `includeV2Contracts: true`. That fetches two first pages: `contracts` (`customer_reference`, this customer is the subscriber) and `paidForContracts` (`payer_customer_reference`, contracts they pay for, including their own with no separate payer).
 - `askell_contract_overview` — one v2 contract (including `payer`, `service_entitlement_policy`, `discount`, `scheduled_changes`) + recent billing runs (`claim`, `claim_batch`, `refunded_amount`).
-- `askell_billing_run_triage` — billing run state, attempts, `payer`, issued `claim` or unissued `claim_batch`, refund amounts, and optional related contract. `retry/` on a combined claim is `409` `billing_run_in_combined_claim`.
+- `askell_billing_run_triage` — billing run state, attempts, `payer`, issued `claim` or unissued `claim_batch`, refund amounts, and optional related contract. `retry/` is `409` `billing_run_in_combined_claim` on a combined claim (issued or not), and `409` `fallback_claim_open` / `fallback_claim_paid` when a failed card charge fell back to a bank claim. `cancel-claim/` first; `process_now` and `execute_payment` do not bypass it. The operation description names only the combined-claim code.
 - `askell_paginate_all` — walk v1 and v2 paginated list endpoints (pass `page_size` in `query`, e.g. `{ page_size: 100 }`).
 - `askell_list_webhooks` — registered webhook endpoints (`hmac_secret` redacted).
 

@@ -11,7 +11,7 @@ description: >-
 
 # MCP live docs (protocol + TS SDK v2)
 
-Spec and SDK move faster than training data. **Live docs beat memory.** This project is already an MCP **v2** stdio server (`@modelcontextprotocol/server`, `serveStdio`, `registerTool`). Do not scaffold a new server (that is `typescript-mcp-server-generator`). Do not re-design the tool catalog (that is `mcp-tool-design`).
+Spec and SDK move faster than training data. **Live docs beat memory.** This project is already an MCP **v2** stdio server (`@modelcontextprotocol/server`, `serveStdio`, `registerTool`). Do not scaffold a new server. Skills wiring is `mcp-typescript-sdk-skills`. Do not re-design the tool catalog (that is `mcp-tool-design`).
 
 ## Sources
 
@@ -53,6 +53,10 @@ Quick map (SDK v2):
 - Logging, progress, cancel → `servers/logging-progress-cancellation.md`
 - Elicitation → `servers/elicitation.md`
 - `input_required` (not sunset sampling) → `servers/input-required.md`
+- Skills (`extensions`, `memorySkillFiles`) → `servers/skills.md`
+- Tasks → `servers/tasks.md`
+- Events → `servers/events.md`
+- Extensions → `advanced/extensions.md`
 - Errors → `servers/errors.md`
 - stdio / `serveStdio` → `serving/stdio.md`
 - Testing → `testing.md`
@@ -64,6 +68,7 @@ Quick map (SDK v2):
 - Runtime: Bun, stdio, `@modelcontextprotocol/server@2`, `zod@4`.
 - Handlers: `(args, ctx)` — use `ctx.mcpReq`, not v1 `extra`.
 - Elicitation for mutations is already in `src/tools/mutation-gate.ts`. Do **not** paste v1 `server.elicitInput` / `extra.signal` snippets from old skills.
+- Published skills are embedded with `memorySkillFiles`. `createServer(config, skillCatalog)` requires that catalog and passes `extensions: [skillCatalog]`. Do not call `SkillsExtension.attach()`. Verify with `SkillsClient` (`@modelcontextprotocol/client`), not raw `resources/read`.
 - Sampling / `createMessage` / `roots` are sunset in v2 — do not add them.
 - SSE / WebSocket transports are gone — do not generate them.
 

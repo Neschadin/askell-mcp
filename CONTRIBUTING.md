@@ -87,4 +87,4 @@ bun run eval:tools
 
 It calls the same MCP tools an agent would (`askell_list_operations`, `askell_describe_operation`, `askell_call`, `askell_paginate_all`, resources) and string-compares answers. Q9–Q10 query the live Askell account and will fail if those date windows drift — update the `<answer>` if the data changed.
 
-An optional Claude harness exists in the mcp-tool-design skill (`evaluation.py`); do not use it as CI. Default model there is EOL; it also needs `ANTHROPIC_API_KEY`.
+Do not use `.agents/skills/mcp-tool-design/scripts/evaluation.py` as a runner. Its Python `mcp` client imports predate 2.x and the default model is retired.

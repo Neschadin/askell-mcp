@@ -1,11 +1,12 @@
 {
-  "version": 1,
   "skills": {
-    "typescript-mcp-server-generator": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/typescript-mcp-server-generator/SKILL.md",
-      "computedHash": "389dd5b2f6bf325e142ae1e88833193935c120b4eb0abe34d479a0a788f3c887"
+    "mcp-typescript-sdk-skills": {
+      "commit": "fae78de4b96fac9a5999e8dbbaf089750e60461f",
+      "computedHash": "c4fb251b3584492271bd635f9e52e74d18cc2096accf8a74889ae40c82eb9f0d",
+      "skillPath": "skills/mcp-typescript-sdk-skills/SKILL.md",
+      "source": "modelcontextprotocol/typescript-sdk",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

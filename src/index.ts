@@ -10,18 +10,11 @@ try {
     loadPublishedSkills(),
   ]);
 
-  serveStdio(
-    () => {
-      const server = createServer(config);
-      skillCatalog.attach(server);
-      return server;
+  serveStdio(() => createServer(config, skillCatalog), {
+    onerror: (error) => {
+      console.error(`[askell-mcp] stdio error: ${error.message}`);
     },
-    {
-      onerror: (error) => {
-        console.error(`[askell-mcp] stdio error: ${error.message}`);
-      },
-    },
-  );
+  });
 
   console.error(
     `askell-mcp running on stdio (${config.askellEnv} ${config.apiBaseUrl})`,

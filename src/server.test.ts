@@ -14,6 +14,7 @@ import {
   buildServerInstructions,
   createServer,
 } from "./server.ts";
+import { loadPublishedSkills } from "./skills.ts";
 import { PACKAGE_VERSION } from "./version.ts";
 import packageJson from "../package.json" with { type: "json" };
 
@@ -29,7 +30,7 @@ async function callTool(
   name: string,
   args: Record<string, unknown>,
 ): Promise<{ isError: boolean; text: string }> {
-  const server = createServer(baseConfig);
+  const server = createServer(baseConfig, await loadPublishedSkills());
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -277,6 +278,8 @@ describe("buildServerInstructions", () => {
     expect(text).toContain("claim_cancelled_contract_closed");
     expect(text).toContain("invalid_claim_payor");
     expect(text).toContain("billing_run_in_combined_claim");
+    expect(text).toContain("fallback_claim_open");
+    expect(text).toContain("fallback_claim_paid");
     expect(text).toContain("claim_batch_open");
     expect(text).toContain("claim_batch_busy");
     expect(text).toContain("claim.run_amount");

@@ -4843,7 +4843,7 @@
           },
           "customer_reference": {
             "type": "string",
-            "description": "Seller customer reference. If an existing customer has this reference, the session is bound to that customer."
+            "description": "Seller customer reference. If an existing customer has this reference, the session is bound to that customer. Otherwise it becomes the reference of the customer created when the buyer enters their details in the widget: the widget asks for no reference or kennitala, and the browser cannot replace it. The public session payload only says that one was given (`customer_reference_provided`), never its value."
           },
           "contract_reference": {
             "type": "string",
@@ -5388,7 +5388,12 @@
             "description": "Origin allowed to embed this hosted card form, or an empty string when the account-level checkout origins apply."
           },
           "error_message": {
-            "type": "string"
+            "type": "string",
+            "description": "Why the registration failed, empty otherwise. A card the processor declined reads 'Authorization failed: <reason>', with the processor's own reason text when it gave one."
+          },
+          "fail_code": {
+            "type": "string",
+            "description": "Machine-readable reason a failed registration failed, empty otherwise: for example expired_card, insufficient_funds, card_blocked, invalid_card, cvc_declined, suspected_fraud, authentication_failed, transaction_declined, transaction_declined_by_bank, or authorization_failed / tokenization_failed when the processor gave no recognised reason."
           },
           "created_at": {
             "type": "string",
@@ -8834,7 +8839,7 @@
         }
       },
       "V2BillingRunInCombinedClaim": {
-        "description": "The run is waiting on a combined bank claim (the claim rule's `combine_claims`), issued or not, and is not retried: a retry would claim the payer twice for the period. Cancel the run's claim (`cancel-claim/`) first.",
+        "description": "The run is waiting on a bank claim and is not retried, forced or not: on a combined bank claim (the claim rule's `combine_claims`), issued or not (`billing_run_in_combined_claim`), a retry would claim the payer twice for the period; on the bank claim its failed card payment fell back to (the account's `claim` payment failure action), until that claim's attempt is resolved, a retry would charge the card with the claim still outstanding (`fallback_claim_open`) or for a period the paid claim collected while the run is being completed (`fallback_claim_paid`). Cancel the run's claim (`cancel-claim/`) first.",
         "content": {
           "application/json": {
             "schema": {
@@ -8845,7 +8850,11 @@
                 },
                 "code": {
                   "type": "string",
-                  "enum": ["billing_run_in_combined_claim"]
+                  "enum": [
+                    "billing_run_in_combined_claim",
+                    "fallback_claim_open",
+                    "fallback_claim_paid"
+                  ]
                 }
               }
             }

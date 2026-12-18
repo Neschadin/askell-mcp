@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
+import type { SkillCatalog } from "@modelcontextprotocol/server/ext/skills";
 
 import { AskellClient } from "./client/askell-client.ts";
 import {
@@ -95,7 +96,7 @@ V2 contract changes:
 V2 payment methods & bank claims (krafa):
 - V2CustomerPaymentMethod.card is brand, last4, funding (null for claim/invoice; Visa Electron is visa).
 - Claim setup (secret): GET /v2/claim-rules/ and GET /v2/claim-templates/ list active rules and bank-registered templates (G8 subscriptions, 37 invoices) ordered by id; when claim_rule_id / claim_template_id is omitted on customer PM create, the first item in each list is used.
-- Open bank claims on V2BillingRun (https://docs.askell.is/en/api/bank_claims.html): a pending_external run waiting on an issued claim exposes run.claim (state: sent_to_bank, status: unpaid) and has transaction_id null until paid. combine_claims on a claim rule (off by default) batches contract runs executed the same day to the same payor kennitala, rule, and template into one claim with one notice fee. Until it is issued, claim is null and claim_batch is set (issues_after: an hour after the last run joined, or the start of the next day). After issue, claim.combined is true, claim.amount is the sum of shares, claim.run_amount is this run's share. One-off payments, legacy subscriptions, and payment plans are not combined. POST /v2/billing-runs/{id}/cancel-claim/ (no body): on an active contract the run becomes failed_terminal (fail_code: claim_cancelled) and sends billing_run.failed + payment.changed + failure policy; on a canceled/ended contract the run becomes canceled (claim_cancelled_contract_closed) and sends billing_run.changed + payment.changed without failure emails/policy. On a combined claim this removes this run only (amount drops by run_amount; the last run cancels the claim). Dashboard Cancel claim on a combined claim cancels every run. 202 on a claim of its own means the bank cancelled and Askell has not read it back — do not resend. 202 on a combined claim can also mean the bank has not answered (or 408/429): the run stays pending_external inside the claim and Askell retries every ten minutes. 409 claim_batch_busy: retry in a minute (OpenAPI; the live bank-claims page does not name this code). POST /v2/billing-runs/{id}/change-claim/ {final_due_date: "YYYY-MM-DD"} moves eindagi for the whole combined claim (not in the past, not after claim.cancellation_date); 409 claim_batch_open until claim is issued. POST .../retry/ while the run waits on a combined claim (issued or not) is 409 billing_run_in_combined_claim — cancel-claim first, or the payer is claimed twice. The payer of a combined claim gets one statement email once the bank has the claim, not a receipt per run.
+- Open bank claims on V2BillingRun (https://docs.askell.is/en/api/bank_claims.html): a pending_external run waiting on an issued claim exposes run.claim (state: sent_to_bank, status: unpaid) and has transaction_id null until paid. combine_claims on a claim rule (off by default) batches contract runs executed the same day to the same payor kennitala, rule, and template into one claim with one notice fee. Until it is issued, claim is null and claim_batch is set (issues_after: an hour after the last run joined, or the start of the next day). After issue, claim.combined is true, claim.amount is the sum of shares, claim.run_amount is this run's share. One-off payments, legacy subscriptions, and payment plans are not combined. POST /v2/billing-runs/{id}/cancel-claim/ (no body): on an active contract the run becomes failed_terminal (fail_code: claim_cancelled) and sends billing_run.failed + payment.changed + failure policy; on a canceled/ended contract the run becomes canceled (claim_cancelled_contract_closed) and sends billing_run.changed + payment.changed without failure emails/policy. On a combined claim this removes this run only (amount drops by run_amount; the last run cancels the claim). Dashboard Cancel claim on a combined claim cancels every run. 202 on a claim of its own means the bank cancelled and Askell has not read it back — do not resend. 202 on a combined claim can also mean the bank has not answered (or 408/429): the run stays pending_external inside the claim and Askell retries every ten minutes. 409 claim_batch_busy: retry in a minute (OpenAPI; the live bank-claims page does not name this code). POST /v2/billing-runs/{id}/change-claim/ {final_due_date: "YYYY-MM-DD"} moves eindagi for the whole combined claim (not in the past, not after claim.cancellation_date); 409 claim_batch_open until claim is issued. POST .../retry/ is 409 while the run waits on a bank claim that must not be charged again, and process_now / execute_payment do not bypass it: billing_run_in_combined_claim (combined claim, issued or not — a retry would claim the payer twice), fallback_claim_open (a failed card payment fell back to the account's claim payment-failure action and that claim is still outstanding — a retry would charge the card with the claim still open), fallback_claim_paid (that fallback claim already collected the period while the run is still completing). cancel-claim first. The retry operation description names only billing_run_in_combined_claim; the 409 response enum has all three. The live bank-claims page names only the combined-claim code. The payer of a combined claim gets one statement email once the bank has the claim, not a receipt per run.
 
 Refunds & Payment cancellation:
 - V2 billing-run charge is not a Payment (Hook-API-Version v2 flat object on payment.*). Refund via POST /v2/billing-runs/{id}/refund/ (optional {amount}; omit for full refundable_amount). Partial refund leaves state succeeded with refunded_amount and sends billing_run.changed; 202 = processor pending, do not resend immediately (refund_pending / partial_refund_not_supported). Teya, Verifone, and Straumur take partial refunds; Valitor Pay from the day after the charge (payments.html also says pre-2022 charges are full-only; OpenAPI does not); Teya RPG only the whole amount. Resending a 202 without amount re-asks Teya and Verifone under the same key; any other processor answers 400 refund_pending.
@@ -115,7 +116,10 @@ Resources & Skills (SEP-2640, skills/list):
 - Skills: askell-docs (live docs + traps), askell-mcp (tool workflow on this server).`;
 }
 
-export function createServer(config: AppConfig): McpServer {
+export function createServer(
+  config: AppConfig,
+  skills: SkillCatalog,
+): McpServer {
   const server = new McpServer(
     {
       name: "askell-mcp",
@@ -124,6 +128,7 @@ export function createServer(config: AppConfig): McpServer {
     {
       instructions: buildServerInstructions(config),
       maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
+      extensions: [skills],
     },
   );
 

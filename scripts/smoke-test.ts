@@ -6,6 +6,7 @@ import { AskellClient } from "../src/client/askell-client.ts";
 import { readJsonRpcLine } from "./stdio-session.ts";
 import { ConfigSchema, loadConfig, type AppConfig } from "../src/config.ts";
 import { operationRegistry } from "../src/openapi/registry.ts";
+import { loadPublishedSkills } from "../src/skills.ts";
 import { createServer } from "../src/server.ts";
 
 function fail(message: string): never {
@@ -66,8 +67,8 @@ function testRegistry(): void {
   pass(`openapi registry (${total} operations)`);
 }
 
-function testServerFactory(config: AppConfig): void {
-  const server = createServer(config);
+async function testServerFactory(config: AppConfig): Promise<void> {
+  const server = createServer(config, await loadPublishedSkills());
   if (!server) {
     fail("createServer returned empty value");
   }
@@ -204,7 +205,7 @@ async function main(): Promise<void> {
 
   const config = await testConfig();
   testRegistry();
-  testServerFactory(config);
+  await testServerFactory(config);
   await testLiveApi(config);
   await testStdioMcp();
 

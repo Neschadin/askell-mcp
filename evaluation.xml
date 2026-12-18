@@ -1,7 +1,7 @@
 <evaluation>
   <qa_pair>
     <question>Using only the Askell MCP discovery tools, find the total number of API operations defined across both the v1 and v2 bundled OpenAPI specs combined (all HTTP methods, all tags). Note that a single call may cap the number of items returned — make sure you are counting the true total, not just what one page of results shows. Answer with a single integer.</question>
-    <answer>110</answer>
+    <answer>111</answer>
   </qa_pair>
   <qa_pair>
     <question>Across both the v1 and v2 Askell API specs, how many total operations require the public API key (as opposed to the secret API key)? Answer with a single integer.</question>
@@ -28,8 +28,8 @@
     <answer>SHA-512</answer>
   </qa_pair>
   <qa_pair>
-    <question>In the bundled v2 OpenAPI spec, the `GET /v2/subscription-contracts/` operation exposes two query parameters (besides pagination) for filtering by customer. Using the exact `name` values from the spec and listing them in the order they appear, what are they (comma-separated)?</question>
-    <answer>customer, customer_reference</answer>
+    <question>In the bundled v2 OpenAPI spec, `GET /v2/subscription-contracts/` can filter the list by a customer, either the subscriber or the payer. Besides pagination, what are those query parameters? Use the exact `name` values from the spec, in the order they appear, comma-separated.</question>
+    <answer>customer, customer_reference, payer, payer_customer_reference</answer>
   </qa_pair>
   <qa_pair>
     <question>Consider only Askell v1 subscriptions whose start_date falls between 2026-07-01T00:00:00Z and 2026-08-01T00:00:00Z (exclusive). How many distinct subscription plan names appear among them? Answer with a single integer.</question>

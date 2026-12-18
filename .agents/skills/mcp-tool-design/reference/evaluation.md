@@ -399,6 +399,8 @@ Remember to parallelize solving tasks to avoid running out of context, then accu
 
 # Running Evaluations
 
+In the askell-mcp repo, score `evaluation.xml` with `bun run eval:tools` from the repository root. The Python harness below is the upstream example. It does not run against this server: its `mcp` imports predate the 2.x client, the default model is retired, and it never exposes resources.
+
 After creating your evaluation file, you can use the provided evaluation harness to test your MCP server.
 
 ## Setup
